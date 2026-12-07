@@ -4,12 +4,10 @@ from collections import Counter
 import pandas as pd
 import streamlit as st
 
-from correct_workbook import build_correction_plan, correct_workbook, correction_summary
+from correct_workbook import CorrectionError, correct_workbook, correction_summary, plan_correction
 from schema_compare import compare, load_reference, read_structure
 
 st.set_page_config(page_title="FBA INV Report Checker", page_icon="📊", layout="wide")
-
-ORDER_KINDS = {"Tab out of order", "Column out of order"}
 
 
 @st.cache_data(show_spinner=False, max_entries=5)
@@ -17,12 +15,15 @@ def structure_from_bytes(data: bytes) -> list[dict]:
     return read_structure(io.BytesIO(data))
 
 
+@st.cache_data(show_spinner=False, max_entries=5)
+def correction_plan_for(data: bytes, ref_tabs: list[dict], up_tabs: list[dict]) -> dict:
+    return plan_correction(data, ref_tabs, up_tabs)
+
+
 @st.cache_data(show_spinner=False, max_entries=3)
-def corrected_bytes(data: bytes, source_name: str) -> tuple[bytes, tuple[str, ...]]:
-    """Cache corrected workbook by file contents. source_name is only for cache key clarity."""
-    ref = load_reference()["tabs"]
-    out, plan = correct_workbook(data, ref)
-    return out, tuple(plan["actions"])
+def corrected_bytes(data: bytes, ref_tabs: list[dict]) -> bytes:
+    out, _ = correct_workbook(data, ref_tabs)
+    return out
 
 
 reference = load_reference()
@@ -147,37 +148,42 @@ if diffs:
         mime="text/csv",
     )
 
-    plan = build_correction_plan(ref_tabs, up_tabs)
-    order_diffs = [d for d in diffs if d.kind in ORDER_KINDS]
-    other_diffs = [d for d in diffs if d.kind not in ORDER_KINDS]
-
     st.markdown("### Correct misaligned tabs / columns")
+    with st.spinner("Checking which tabs/columns can be moved into place ..."):
+        plan = correction_plan_for(file_bytes, ref_tabs, up_tabs)
+    remaining_after = plan["remaining"]
+
+    def _diff_lines(items):
+        return "\n".join(f"- **{d.tab}** — {d.kind}: {d.detail}" for d in items)
+
     if plan["can_correct"]:
         st.info(
-            "These differences are **order-only**. You can download a corrected workbook where "
-            "misaligned tabs and columns are **moved** into the reference positions. "
-            "Cell data, values, and formatting are not changed — only positions."
+            "Misaligned tabs/columns can be **moved** into the reference positions. "
+            "Only positions change — cell values and formatting are left exactly as they are."
         )
-        st.markdown(correction_summary(plan))
-        if other_diffs:
+        st.markdown("**What will be moved:**\n" + correction_summary(plan))
+        if remaining_after:
             st.warning(
-                f"{len(other_diffs)} other difference(s) (missing / extra / renamed) "
-                "cannot be fixed by moving and will still appear after correction."
+                f"After moving, **{len(remaining_after)} difference(s) will still remain**. "
+                "These cannot be fixed by moving (the column/tab is missing, extra, or renamed — "
+                "for example a column that was pasted over). Fix them in the source report:\n\n"
+                + _diff_lines(remaining_after)
             )
+        else:
+            st.success("After moving, the file will fully match the reference.")
 
         stem, _, ext = uploaded.name.rpartition(".")
         out_name = f"{stem or uploaded.name}_corrected.{ext or 'xlsx'}"
 
         if st.button("Build corrected file", type="primary"):
-            with st.spinner(
-                "Reordering misaligned tabs/columns only (data and formatting unchanged) ..."
-            ):
+            with st.spinner("Moving misaligned tabs/columns (data and formatting unchanged) ..."):
                 try:
-                    out, actions = corrected_bytes(file_bytes, uploaded.name)
-                    st.session_state["corrected_file"] = out
+                    st.session_state["corrected_file"] = corrected_bytes(file_bytes, ref_tabs)
                     st.session_state["corrected_name"] = out_name
-                    st.session_state["corrected_actions"] = actions
                     st.session_state["corrected_source_id"] = _file_id
+                except CorrectionError as exc:
+                    st.session_state.pop("corrected_file", None)
+                    st.error(f"Nothing was changed: {exc}")
                 except Exception as exc:
                     st.session_state.pop("corrected_file", None)
                     st.error(f"Could not build corrected file: {exc}")
@@ -185,37 +191,25 @@ if diffs:
         if st.session_state.get("corrected_file"):
             fixed = st.session_state["corrected_file"]
             fixed_name = st.session_state.get("corrected_name", out_name)
-            st.success("Corrected file ready. Download it below, then re-upload to verify.")
-            after = compare(ref_tabs, read_structure(io.BytesIO(fixed)))
-            remaining = after["differences"]
-            order_left = [d for d in remaining if d.kind in ORDER_KINDS]
-            if not order_left:
-                st.success("✅ All misalignment (order) issues were fixed in the corrected file.")
+            with st.spinner("Verifying the corrected file ..."):
+                after = compare(ref_tabs, structure_from_bytes(fixed))["differences"]
+            if not after:
+                st.success("✅ Corrected file verified — CLEARED, it matches the reference tabs and columns.")
             else:
-                st.error(f"{len(order_left)} order issue(s) still remain after correction.")
-            if remaining:
-                st.caption(
-                    f"{len(remaining)} difference(s) still present after correction "
-                    "(non-order issues are expected to remain)."
+                st.warning(
+                    f"Corrected file verified — all movable items are in place. "
+                    f"{len(after)} difference(s) remain that moving cannot fix:\n\n" + _diff_lines(after)
                 )
-            else:
-                st.success("✅ CLEARED — Corrected file matches the reference tabs and columns.")
             st.download_button(
                 "Download corrected Excel file",
                 data=fixed,
                 file_name=fixed_name,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
-    elif order_diffs:
-        st.warning(
-            "Order differences were flagged, but automatic correction is not available "
-            "because the tab/column sets are not a pure rearrangement of the reference "
-            "(e.g. missing, extra, or renamed items are mixed in)."
-        )
     else:
         st.caption(
-            "No tab/column misalignment to auto-correct. "
-            "Only order issues can be fixed by moving; missing, extra, or renamed items cannot."
+            "Nothing here can be fixed by moving tabs or columns. "
+            "Missing, extra, renamed, or pasted-over columns must be fixed in the source report."
         )
 
 st.markdown("### Column detail per tab")

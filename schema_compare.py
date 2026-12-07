@@ -166,6 +166,26 @@ def compare_columns(tab_label: str, expected: list[str], found: list[str]):
         missing.extend(b_e[n:])
         extra.extend(b_f[n:])
 
+    # A blank column left behind at a moved column's reference spot is part of that move,
+    # not a separate difference.
+    moved_from = {i for i, _ in moved}
+    vacated = {j for j in extra if found[j].strip() == "" and j in moved_from}
+    vacated |= {j for i, j in renamed if found[j].strip() == "" and i == j and i in moved_from}
+    extra = [j for j in extra if j not in vacated]
+    renamed = [(i, j) for i, j in renamed if not (i == j and j in vacated)]
+
+    blank_header = [(i, j) for i, j in renamed if found[j].strip() == "" and expected[i].strip()]
+    renamed = [(i, j) for i, j in renamed if (i, j) not in blank_header]
+    missing_slots = set(missing) | {i for i, _ in blank_header}
+    moved_into = {j: i for i, j in moved}
+
+    def overwritten_note(i: int) -> str:
+        if i not in moved_into:
+            return ""
+        src = moved_into[i]
+        return (f" — {_col(i)} now holds '{expected[src]}' (which belongs at {_col(src)}), "
+                f"so '{_display(expected[i])}' was likely pasted over")
+
     diffs: list[Difference] = []
     for i, j in renamed:
         exp, got = expected[i], found[j]
@@ -176,10 +196,17 @@ def compare_columns(tab_label: str, expected: list[str], found: list[str]):
             tab_label, kind,
             f"Expected '{_display(exp)}' but found '{_display(got)}' {where}",
             _col(j), _display(exp), _display(got)))
+    for i, j in blank_header:
+        diffs.append(Difference(
+            tab_label, "Missing column",
+            f"'{expected[i]}' (reference {_col(i)}) is missing — {_col(j)} has no header "
+            f"in the uploaded tab",
+            _col(j), expected[i], "(blank)"))
     for i in missing:
         diffs.append(Difference(
             tab_label, "Missing column",
-            f"'{_display(expected[i])}' (reference {_col(i)}) is not in the uploaded tab",
+            f"'{_display(expected[i])}' (reference {_col(i)}) is not in the uploaded tab"
+            + overwritten_note(i),
             _col(i), _display(expected[i]), "(not present)"))
     for j in extra:
         diffs.append(Difference(
@@ -187,9 +214,14 @@ def compare_columns(tab_label: str, expected: list[str], found: list[str]):
             f"'{_display(found[j])}' at {_col(j)} is not in the reference tab",
             _col(j), "(not expected)", _display(found[j])))
     for i, j in moved:
+        note = ""
+        if i in vacated:
+            note += f"; {_col(i)} is empty in the uploaded tab"
+        if j < len(expected) and j in missing_slots:
+            note += f"; it sits where '{expected[j]}' belongs"
         diffs.append(Difference(
             tab_label, "Column out of order",
-            f"'{expected[i]}' is at {_col(j)} but the reference has it at {_col(i)}",
+            f"'{expected[i]}' is at {_col(j)} but the reference has it at {_col(i)}" + note,
             _col(j), f"{expected[i]} @ {_col(i)}", f"{found[j]} @ {_col(j)}"))
 
     diffs.sort(key=lambda d: _sort_key(d.location))
