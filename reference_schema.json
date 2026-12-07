@@ -1,8 +1,8 @@
 {
-  "source_file": "FBAINV REPORTS 11.9.26.xlsx",
+  "source_file": "FBAINV REPORTS 12.7.26.xlsx",
   "tabs": [
     {
-      "name": "AURA ALL LISTINGS 11.9.26",
+      "name": "AURA ALL LISTINGS 12.7.26",
       "key": "AURA ALL LISTINGS",
       "state": "visible",
       "columns": [
@@ -58,7 +58,7 @@
       ]
     },
     {
-      "name": "AURA MFN LISTINGS 11.9.26",
+      "name": "AURA MFN LISTINGS 12.7.26",
       "key": "AURA MFN LISTINGS",
       "state": "visible",
       "columns": [
@@ -114,7 +114,7 @@
       ]
     },
     {
-      "name": "AURA FBA LISTINGS 11.9.26",
+      "name": "AURA FBA LISTINGS 12.7.26",
       "key": "AURA FBA LISTINGS",
       "state": "visible",
       "columns": [
@@ -170,7 +170,7 @@
       ]
     },
     {
-      "name": "AURA FBM LISTINGS 11.9.26",
+      "name": "AURA FBM LISTINGS 12.7.26",
       "key": "AURA FBM LISTINGS",
       "state": "visible",
       "columns": [
@@ -226,7 +226,7 @@
       ]
     },
     {
-      "name": "RESTOCK 11.9.26",
+      "name": "RESTOCK 12.7.26",
       "key": "RESTOCK",
       "state": "visible",
       "columns": [
@@ -263,7 +263,7 @@
       ]
     },
     {
-      "name": "FBA INV 11.9.26",
+      "name": "FBA INV 12.7.26",
       "key": "FBA INV",
       "state": "visible",
       "columns": [
@@ -294,7 +294,7 @@
       ]
     },
     {
-      "name": "FBA AGE 11.9.26",
+      "name": "FBA AGE 12.7.26",
       "key": "FBA AGE",
       "state": "visible",
       "columns": [
@@ -396,11 +396,13 @@
         "season-name",
         "season-start-date",
         "season-end-date",
-        "Fulfillment Service and Programs"
+        "Fulfillment Service and Programs",
+        "Projected low stock date",
+        "Projected low stock - Root cause"
       ]
     },
     {
-      "name": "ALL LISTINGS 11.9.26",
+      "name": "ALL LISTINGS 12.7.26",
       "key": "ALL LISTINGS",
       "state": "visible",
       "columns": [
@@ -419,7 +421,7 @@
       ]
     },
     {
-      "name": "SESSIONS 11.1-11.7.26",
+      "name": "SESSIONS 11.29-12.5.26",
       "key": "SESSIONS",
       "state": "visible",
       "columns": [
@@ -448,7 +450,7 @@
       ]
     },
     {
-      "name": "SUPPRESSED LISTING 11.9.26",
+      "name": "SUPPRESSED LISTING 12.7.26",
       "key": "SUPPRESSED LISTING",
       "state": "visible",
       "columns": []
